@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
+import { CustomProvider, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import { fetchAndActivate, getRemoteConfig, getValue, type RemoteConfig } from 'firebase/remote-config';
 
 /** True when this build runs as the Chrome extension side panel. */
@@ -50,12 +50,17 @@ export function getFirebaseApp(): FirebaseApp | null {
   // Firebase AI Logic requires App Check. reCAPTCHA cannot run inside an
   // extension page, so the extension (and local development) use a debug
   // token registered in the Firebase console instead.
-  const debugToken = env.VITE_APPCHECK_DEBUG_TOKEN;
-  if (IS_EXTENSION || env.DEV || !env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY) {
-    globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken || true;
+  const siteKey = env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY;
+  const useDebugToken = IS_EXTENSION || env.DEV || !siteKey;
+  if (useDebugToken) {
+    globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN || true;
   }
   initializeAppCheck(app, {
-    provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || 'debug-only'),
+    // With a debug token the provider is never asked for a token, so a no-op
+    // provider avoids loading Google's reCAPTCHA script on a privacy tool.
+    provider: useDebugToken
+      ? new CustomProvider({ getToken: () => Promise.reject(new Error('Debug App Check only')) })
+      : new ReCaptchaEnterpriseProvider(siteKey),
     isTokenAutoRefreshEnabled: true,
   });
 

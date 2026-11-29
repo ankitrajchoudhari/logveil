@@ -61,6 +61,8 @@ export async function downloadDeviceModel(onProgress: (share: number) => void): 
 /* Models through Firebase AI Logic hybrid inference                   */
 /* ------------------------------------------------------------------ */
 
+export const CLOUD_TIMEOUT_MS = 45_000;
+
 const ON_DEVICE_SYSTEM =
   'You label groups of server log lines. Values were replaced with <*> or [TYPE_n]; never guess them.';
 
@@ -85,18 +87,24 @@ function models(cloudModel: string) {
     },
   });
 
-  const cloud = getGenerativeModel(ai, {
-    mode: InferenceMode.ONLY_IN_CLOUD,
-    inCloudParams: {
-      model: cloudModel,
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: 'application/json',
-        responseSchema: REPORT_SCHEMA,
+  const cloud = getGenerativeModel(
+    ai,
+    {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: {
+        model: cloudModel,
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+          responseSchema: REPORT_SCHEMA,
+        },
+        systemInstruction: CLOUD_SYSTEM,
       },
-      systemInstruction: CLOUD_SYSTEM,
     },
-  });
+    // The SDK default is three minutes; a stuck request should fail fast and
+    // let the user retry instead of watching a spinner.
+    { timeout: CLOUD_TIMEOUT_MS },
+  );
 
   cache = { key: cloudModel, device, cloud };
   return cache;

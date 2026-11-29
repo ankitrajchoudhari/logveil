@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AnalysisResult, Report } from '../ai/hybrid';
 import type { Masker } from '../core/mask';
 import type { LocalAnalysis } from '../core/pipeline';
@@ -183,6 +183,17 @@ function ReportView({
 export function CloudPane(props: Props) {
   const { analysis, sendState } = props;
   const [reviewed, setReviewed] = useState(false);
+  const sending = sendState.kind === 'sending';
+  const [elapsed, setElapsed] = useState(0);
+
+  // A visible clock while waiting, so a slow answer never looks like a frozen app.
+  useEffect(() => {
+    if (!sending) return;
+    const started = Date.now();
+    setElapsed(0);
+    const id = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [sending]);
 
   if (props.historyReport) {
     return (
@@ -233,7 +244,6 @@ export function CloudPane(props: Props) {
     );
   }
 
-  const sending = sendState.kind === 'sending';
   const mustReview = !props.deviceReady;
   const cloudBlocked = !props.cloudReady || !props.online || (mustReview && !reviewed);
 
@@ -273,7 +283,11 @@ export function CloudPane(props: Props) {
 
       <div className="send-actions">
         <button type="button" className="button button-send" disabled={cloudBlocked || sending} onClick={() => props.onSend('cloud')}>
-          {sending && sendState.route === 'cloud' ? `Sending ${formatBytes(analysis.payload.bytes)}` : 'Find the root cause'}
+          {sending && sendState.route === 'cloud'
+            ? elapsed < 2
+              ? `Sending ${formatBytes(analysis.payload.bytes)}`
+              : `Waiting for Gemini, ${elapsed} s`
+            : 'Find the root cause'}
         </button>
         {props.deviceReady && props.cloudReady && (
           <button type="button" className="button button-quiet" disabled={sending} onClick={() => props.onSend('device')}>
@@ -285,6 +299,12 @@ export function CloudPane(props: Props) {
         <p className="fine">
           On this device, Gemini Nano gives a shorter read and works offline. The cloud model reasons better over long
           incidents.
+        </p>
+      )}
+
+      {sending && elapsed >= 15 && (
+        <p className="fine" role="status">
+          Gemini is slower than usual right now. LogVeil stops waiting at 45 seconds so you can try again.
         </p>
       )}
 

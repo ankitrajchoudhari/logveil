@@ -37,6 +37,12 @@ function describeError(err: unknown): string {
   if (/quota|429|resource.exhausted/i.test(message)) {
     return 'The cloud model is rate limited right now. Wait a minute and try again.';
   }
+  if (/timed? ?out|deadline|abort/i.test(message)) {
+    return 'Gemini did not answer within 45 seconds. Nothing was lost; press "Find the root cause" to try again.';
+  }
+  if (/failed to fetch|network/i.test(message)) {
+    return 'The request could not reach Google. Check your connection and try again.';
+  }
   if (/JSON|Unexpected token/i.test(message)) {
     return 'The model replied in a format LogVeil could not read. Try again; the cloud route is more reliable than the on-device one.';
   }
@@ -58,6 +64,7 @@ export function App() {
   const [highlight, setHighlight] = useState<number | null>(null);
 
   const [user, setUser] = useState<User | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<SavedReport[] | null>(null);
@@ -193,6 +200,26 @@ export function App() {
     }
   }
 
+  async function handleSignIn() {
+    setAuthError(null);
+    try {
+      await signIn();
+    } catch (err) {
+      const code = (err as { code?: string }).code ?? '';
+      // Closing the window is a choice, not an error.
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+      if (code === 'auth/popup-blocked') {
+        setAuthError('Your browser blocked the sign-in window. Allow pop-ups for this site, then sign in again.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError('Sign-in is not enabled for this address. Use the main site address instead.');
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError('Sign-in could not reach Google. Check your connection and try again.');
+      } else {
+        setAuthError(`Sign-in failed${code ? ` (${code})` : ''}. Try again.`);
+      }
+    }
+  }
+
   async function openHistory() {
     if (!user) return;
     setHistoryOpen(true);
@@ -245,10 +272,19 @@ export function App() {
         }}
         user={user}
         showAccount={historyAvailable()}
-        onSignIn={() => void signIn().catch(() => undefined)}
+        onSignIn={() => void handleSignIn()}
         onSignOut={() => void signOutUser()}
         onOpenHistory={() => void openHistory()}
       />
+
+      {authError && (
+        <div className="banner" role="alert">
+          <p>{authError}</p>
+          <button type="button" className="link-button" onClick={() => setAuthError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <main className="split">
         <section className="side side-local" aria-labelledby="local-heading">
