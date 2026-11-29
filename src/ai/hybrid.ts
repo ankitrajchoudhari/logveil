@@ -63,6 +63,10 @@ export async function downloadDeviceModel(onProgress: (share: number) => void): 
 
 export const CLOUD_TIMEOUT_MS = 45_000;
 
+/** Gemini Nano has a small input window; errors come first in the payload, so they survive the cut. */
+export const ON_DEVICE_MAX_CHARS = 3_500;
+export const onDeviceInput = (payload: string): string => payload.slice(0, ON_DEVICE_MAX_CHARS);
+
 const ON_DEVICE_SYSTEM =
   'You label groups of server log lines. Values were replaced with <*> or [TYPE_n]; never guess them.';
 
@@ -277,7 +281,7 @@ export async function analyzeOnDevice(payload: string, cloudModel: string): Prom
   const { device } = models(cloudModel);
   const started = performance.now();
   // Keep within the on-device input limit: errors come first in the payload.
-  const trimmed = payload.slice(0, 3_500);
+  const trimmed = onDeviceInput(payload);
   const prompt = [
     'Read this compressed incident log and reply as JSON with keys:',
     'headline (one sentence), rootCause (two sentences), confidence (high|medium|low),',

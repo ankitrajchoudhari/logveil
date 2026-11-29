@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import type { AnalysisResult, Report } from '../ai/hybrid';
+import { onDeviceInput, type AnalysisResult, type Report } from '../ai/hybrid';
 import type { Masker } from '../core/mask';
+import { utf8Bytes } from '../core/payload';
 import type { LocalAnalysis } from '../core/pipeline';
 import { formatBytes, formatDuration, formatTokens } from './format';
 import { MaskedText } from './MaskedText';
@@ -219,6 +220,8 @@ export function CloudPane(props: Props) {
 
   if (sendState.kind === 'done') {
     const { result } = sendState;
+    // Show exactly what the model read: the on-device route reads a shorter prefix.
+    const readText = result.source === 'on_device' ? onDeviceInput(analysis.payload.text) : analysis.payload.text;
     const source =
       result.source === 'on_device'
         ? `Answered on this device by Gemini Nano in ${formatDuration(result.elapsedMs)}. Nothing was sent.`
@@ -234,10 +237,10 @@ export function CloudPane(props: Props) {
         <details className="sent-details">
           <summary>
             {result.source === 'on_device' ? 'Text the on-device model read' : 'Text that was sent'} (
-            {formatBytes(analysis.payload.bytes)})
+            {formatBytes(utf8Bytes(readText))})
           </summary>
           <pre className="mono payload">
-            <MaskedText text={analysis.payload.text} masker={analysis.masker} mode="outgoing" />
+            <MaskedText text={readText} masker={analysis.masker} mode="outgoing" />
           </pre>
         </details>
       </div>
