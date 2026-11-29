@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-extension
+*.zip
+.env
+.env.local
+.env.*.local
+.vercel
+.DS_Store
+*.tsbuildinfo
